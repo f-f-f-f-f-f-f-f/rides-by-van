@@ -51,15 +51,20 @@ const CSS=`:root{--bg:#f5f6f8;--ink:#1d2433;--mute:#6b7385;--line:#e3e6ec;--blk:
 document.head.innerHTML='<meta charset="utf-8"><title>Rides by van · live</title><style>'+CSS+'</style>';
 document.body.innerHTML=`<div id="top"><h1>Rides by van · live</h1><select id="day"></select><span><input type="datetime-local" id="fA"> → <input type="datetime-local" id="fB"> <button id="go">Show</button></span>
 <label><input type="checkbox" id="full"> full range</label><label><input type="checkbox" id="empty"> all vans</label><label><input type="checkbox" id="canc"> cancelled</label><label><input type="checkbox" id="list"> list</label>
-<input id="q" type="search" placeholder="search address / name / van / ride id" size="30"><span id="st"></span><button id="rf">Refresh now</button></div>
+<input id="q" type="search" placeholder="search address / name / van / ride id" size="30"><span id="st"></span><button id="rf">Refresh now</button><button id="upd" style="display:none;background:#2f6fdf;color:#fff;border-color:#2f6fdf">⟳ New version – click to update</button></div>
 <div id="stats"></div><div class="card" id="sug"></div><div class="card"><div id="g"></div></div><div class="card" id="lst" style="display:none"></div><div id="dr"></div>`;
+const GEN=(window.__rbvGen=(window.__rbvGen||0)+1);if(window.__rbvAC)window.__rbvAC.abort();const AC=window.__rbvAC=new AbortController();
+const VER_URL='https://raw.githubusercontent.com/f-f-f-f-f-f-f-f/rides-by-van/main/rbv.js';let lastVC=0;
+async function checkVer(){if(Date.now()-lastVC<6e5)return;lastVC=Date.now();try{const t=await (await fetch(VER_URL+'?t='+Date.now(),{cache:'no-store'})).text();if(t.length>1000&&!t.includes(app.toString())&&$('upd'))$('upd').style.display=''}catch(e){}}
+const LCOLS=[['u','Name'],['v','Van'],['p','Pickup'],['d','Drop-off'],['pa','From'],['da','To'],['px','Pax'],['st','State'],['sid','Ride']];
+const lsort=(x,y)=>{const k=S.sk||'p',a=x[k],b=y[k];const c=(a instanceof Date||typeof a==='number')?(+a)-(+b):String(a||'').localeCompare(String(b||''),'it',{sensitivity:'base',numeric:true});return (c||(x.p-y.p))*(S.sd||1)};
 async function J(u){const r=await fetch(API+u,H);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
 function mapRide(r){const pk=r.pickup||{},dr=r.dropoff||{};const pt=pk.time||pk.negotiation_time||pk.time_min||r.origin?.time;if(!pt||r.state==='invalid')return null;
  if(r.state==='cancelled'&&/did_not|invalid/.test(r.cancellation_reason||''))return null;const p=new Date(pt);
  const o={id:r.id,sid:r.id.slice(4,12),st:r.state,cr:r.cancellation_reason||'',v:r.vehicle?.license_plate||'',p,d:new Date(dr.time||dr.negotiation_time||dr.time_max||+p+9e5),dmax:(dr.negotiation_time_max||dr.time_max)?new Date(dr.negotiation_time_max||dr.time_max):null,dmin:dr.negotiation_time?new Date(dr.negotiation_time):null,dn:[r.driver?.first_name,r.driver?.last_name].filter(Boolean).join(' '),
   pa:pk.formatted_address||pk.location_name||'',da:dr.formatted_address||dr.location_name||'',pl:{lat:pk.lat,lng:pk.lng},dl:{lat:dr.lat,lng:dr.lng},px:(r.passengers||[]).length||1,u:[r.user?.first_name,r.user?.last_name].filter(Boolean).join(' ')};
  o.late=(o.dmax&&o.d>o.dmax&&!['dropped_off','cancelled'].includes(o.st))?Math.round((o.d-o.dmax)/6e4):0;o.lt=(o.dmax&&o.d>o.dmax&&o.st!=='cancelled')?Math.round((o.d-o.dmax)/6e4):0;return o}
-async function load(){if(S.loading)return;S.loading=true;setStatus();const key=+S.A+'-'+(+S.B);
+async function load(){if(S.loading||window.__rbvGen!==GEN)return;S.loading=true;setStatus();const key=+S.A+'-'+(+S.B);
  try{const A=S.A,B=S.B;let page=1,raw=[];
   for(;;){const j=await J(`/rides?requested_between=${encodeURIComponent(A.toISOString()+','+B.toISOString())}&paginate=true&per_page=100&page=${page}`);const d=j.data||[];raw.push(...d);if(!d.length||!j.meta||j.meta.last_page||page>=40)break;page++}
   const vp=await J(`/task_lists/vehicle_plannings?ends_at_after=${A.toISOString()}&starts_at_before=${B.toISOString()}&per_page=999`);
@@ -68,7 +73,7 @@ async function load(){if(S.loading)return;S.loading=true;setStatus();const key=+
   for(let i=0;i<need.length;i+=6)await Promise.all(need.slice(i,i+6).map(async b=>{const x=await J('/task_lists/'+b.id);const d=x.data||x;const L=p=>p?{name:p.location_name||p.formatted_address||p.street_name||'',lat:p.lat,lng:p.lng}:null;
    S.detail[b.id]={u:b.u,ss:d.service_starts_at?new Date(d.service_starts_at):b.s,se:d.service_ends_at?new Date(d.service_ends_at):b.e,sl:L(d.start_location),el:L(d.end_location),pz:(d.pauses||[]).map(p=>({s:new Date(p.planned_starts_at),e:new Date(p.planned_ends_at),...(L(p.place)||{name:''})}))}}));
   if(key!==+S.A+'-'+(+S.B)){S.loading=false;return load()}
-  S.blocks=bl.map(b=>({...b,...S.detail[b.id]}));S.rides=raw.map(mapRide).filter(Boolean);S.upd=new Date();S.err=null}
+  S.blocks=bl.map(b=>({...b,...S.detail[b.id]}));S.rides=raw.map(mapRide).filter(Boolean);S.upd=new Date();S.err=null;checkVer()}
  catch(e){S.err=e.message}
  S.loading=false;S.next=REFRESH;render()}
 const isDe=(b,t)=>b.deact||b.deacts.some(z=>z.s<=t&&t<z.e);
@@ -108,7 +113,7 @@ function transfers(v,list,bs){const ev=[];for(const r of list){ev.push({t:+r.p,l
 const kindOf=c=>c.ext.length?'shift':c.notes.length?'dev':c.pooled?'pool':Math.min(c.slackIn,c.slackOut)<5?'tight':'ok';const KL={ok:'fits as is',dev:'needs deviation change',shift:'needs shift change',pool:'possible if pooled – check route',tight:'tight – ioki may refuse'};
 function setStatus(){const e=$('st');if(!e)return;e.className=S.err?'err':'';
  e.textContent=S.loading?'updating…':S.err?('⚠ '+(/40[13]/.test(S.err)?'ioki session expired – log in to ioki in another tab, then press Refresh':'update failed ('+S.err+')')+(S.upd?' · last good data '+fT(S.upd):'')):S.upd?('updated '+fT(S.upd)+' · next in '+Math.floor(S.next/60)+':'+String(S.next%60).padStart(2,'0')):''}
-function render(){
+function render(){if(window.__rbvGen!==GEN)return;
  const A=S.A,B=S.B;const vk=r=>r.v||NV,ph=v=>PLACEHOLDER.has(v)||v===NV;
  const rs=S.rides.filter(r=>r.p>=A&&r.p<B&&(S.canc||live(r)));const bs=S.blocks.filter(b=>b.e>A&&b.s<B);
  const q=S.q.trim().toLowerCase();const match=r=>!q||[r.pa,r.da,r.u,r.sid,r.v,NICK[r.v],r.dn].join(' ').toLowerCase().includes(q);
@@ -138,7 +143,7 @@ function render(){
   if(now>a&&now<z)h+=`<div class="now" style="left:${pc(now)}%"></div>`;h+='</div></div>'}
  if(!vans.length)h+='<div style="padding:16px;color:var(--mute)">'+(S.upd?'No rides or blocks for this day.':'Loading from ioki…')+'</div>';
  $('g').innerHTML=h;
- if(S.list){$('lst').style.display='';$('lst').innerHTML='<table><tr><th>Name</th><th>Van</th><th>Pickup</th><th>Drop-off</th><th>From</th><th>To</th><th>Pax</th><th>State</th><th>Ride</th></tr>'+[...rs].sort((x,y)=>x.p-y.p).filter(match).map(r=>`<tr data-r="${r.id}" class="${needsMove(r)?'mvr':''}" style="cursor:pointer"><td><b>${esc(r.u)}</b></td><td>${esc(r.v||'—')}</td><td>${fT(r.p)}</td><td>${fT(r.d)}</td><td>${esc(r.pa)}</td><td>${esc(r.da)}</td><td>${r.px}</td><td>${esc(r.st)}</td><td>${r.sid}</td></tr>`).join('')+'</table>'}else $('lst').style.display='none';
+ if(S.list){$('lst').style.display='';$('lst').innerHTML='<table><tr>'+LCOLS.map(([k,l])=>`<th data-sk="${k}" style="cursor:pointer;user-select:none" title="click to sort, click again to reverse">${l}${(S.sk||'p')===k?((S.sd||1)>0?' ▲':' ▼'):''}</th>`).join('')+'</tr>'+[...rs].sort(lsort).filter(match).map(r=>`<tr data-r="${r.id}" class="${needsMove(r)?'mvr':''}" style="cursor:pointer"><td><b>${esc(r.u)}</b></td><td>${esc(r.v||'—')}</td><td>${fT(r.p)}</td><td>${fT(r.d)}</td><td>${esc(r.pa)}</td><td>${esc(r.da)}</td><td>${r.px}</td><td>${esc(r.st)}</td><td>${r.sid}</td></tr>`).join('')+'</table>'}else $('lst').style.display='none';
  drawer();setStatus()}
 function drawer(){const el=$('dr');const r=S.rides.find(x=>x.id===S.sel);if(!r){el.className='';return}el.className='on';const why=needsMove(r);const cs=cands(r);
  el.innerHTML=`<button class="x" id="dx">✕</button><h3>${esc(r.u||'?')}</h3><div style="font-weight:600">${esc(r.v||'no van')}${NICK[r.v]?' ('+esc(NICK[r.v])+')':''}${r.dn?' · '+esc(r.dn):''} · ${fT(r.p)} → ${fT(r.d)}${r.dmax?' (arrival window '+(r.dmin?fT(r.dmin)+'–':'by ')+fT(r.dmax)+')':''} · ${r.px} pax</div><div>${esc(r.pa)}<br>→ ${esc(r.da)}</div>
@@ -155,10 +160,11 @@ days.forEach((k,i)=>$('day').add(new Option(fD(new Date(k+'T12:00:00Z'))+(i===1?
 const setRange=(A,B)=>{S.A=A;S.B=B;$('fA').value=toLoc(A);$('fB').value=toLoc(B);S.rides=[];S.blocks=[];S.upd=null;S.sel=null;render();load()};
 $('day').onchange=e=>{if(e.target.value==='c')return;S.day=e.target.value;const A=dayStart(S.day);setRange(A,new Date(+A+864e5))};
 const go=()=>{const A=fromLoc($('fA').value),B=fromLoc($('fB').value);if(isNaN(A)||isNaN(B)||!(B>A)){alert('Pick a start and an end, with the end after the start.');return}if(B-A>4*864e5){alert('Max 4 days at a time.');return}$('day').value='c';setRange(A,B)};
-$('go').onclick=go;['fA','fB'].forEach(i=>$(i).onkeydown=e=>{if(e.key==='Enter')go()});
+$('go').onclick=go;
+$('upd').onclick=async()=>{$('upd').textContent='updating…';try{const r=await fetch(VER_URL+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);(0,eval)(await r.text())}catch(e){$('upd').textContent='⟳ New version – click to update';alert('Update failed: '+e.message)}};['fA','fB'].forEach(i=>$(i).onkeydown=e=>{if(e.key==='Enter')go()});
 ['full','empty','canc','list'].forEach(i=>$(i).onchange=e=>{S[i]=e.target.checked;render()});
 $('q').oninput=e=>{S.q=e.target.value;render()};$('rf').onclick=()=>load();
-document.addEventListener('click',e=>{if(e.target.closest('a,button,input,select'))return;const t=e.target.closest('[data-r]');if(t){S.sel=t.dataset.r;render()}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.sel){S.sel=null;render()}});
+document.addEventListener('click',e=>{if(e.target.closest('a,button,input,select'))return;const th=e.target.closest('th[data-sk]');if(th){const k=th.dataset.sk;if((S.sk||'p')===k)S.sd=-(S.sd||1);else{S.sk=k;S.sd=1}render();return}const t=e.target.closest('[data-r]');if(t){S.sel=t.dataset.r;render()}},{signal:AC.signal});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.sel){S.sel=null;render()}},{signal:AC.signal});
 if(window.__rbvT)clearInterval(window.__rbvT);window.__rbvT=setInterval(()=>{if(S.loading)return;S.next--;if(S.next<=0)load();else{setStatus();if(S.next%30===0)render()}},1000);
 render();load();window.__rbv=S})();
