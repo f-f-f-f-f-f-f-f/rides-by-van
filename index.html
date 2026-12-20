@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Install: Rides by van · live (bookmark)</title>
+<style>
+ body{font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;color:#1d2433;max-width:720px;margin:40px auto;padding:0 20px}
+ h1{font-size:22px}
+ #bm{display:inline-block;margin:14px 0;padding:10px 18px;background:#2f6fdf;color:#fff;border-radius:8px;text-decoration:none;font-weight:600;cursor:grab}
+ ol li{margin:6px 0}
+ .note{color:#6b7385;font-size:13px;margin-top:24px}
+ code{background:#f0f2f6;padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<h1>Rides by van · live — bookmark</h1>
+<p>Drag this button to your bookmarks bar. <b>You only need to do this once:</b> each click downloads the latest version of the tool from GitHub, so future changes show up automatically (within about 5 minutes of an update).</p>
+<a id="bm" href="#">🚐 Rides by van · live</a>
+<ol>
+ <li>Drag the blue button above onto your browser's bookmarks bar (in Chrome/Edge: press <code>Ctrl+Shift+B</code> if the bar is hidden).</li>
+ <li>Open <b>operator.io.ki</b> and log in as usual (any ioki page is fine).</li>
+ <li>Click the <b>Rides by van · live</b> bookmark. The page opens in a new tab (if your browser blocks the pop-up, it replaces the ioki page you're on instead — just reload that page to get ioki back).</li>
+</ol>
+<p class="note">The page only <b>reads</b> from ioki with your own login and refreshes every 2 minutes. Rematch suggestions are suggestions only: you apply them in ioki yourself (Retain timings ON). If you reload the tab, click the bookmark again. If the bookmark ever stops working because ioki changed something, tell the person who shared this link.</p>
+<script>
+// The bookmark is a small loader: each click downloads the latest rbv.js (= the app above) from GitHub.
+// Source of truth stays app() in this file; rbv.js is generated from it and uploaded to the repo.
+const SRC='https://raw.githubusercontent.com/f-f-f-f-f-f-f-f/rides-by-van/main/rbv.js';
+const BM="(()=>{if(location.hostname!=='operator.io.ki'){alert('Open operator.io.ki first (logged in), then click this bookmark again.');return}"
+ +"let w=null;try{w=window.open('','_blank')}catch(e){}"
+ +"if(w){w.document.write('<!DOCTYPE html><title>Rides by van · live</title><body style=\"font:14px system-ui;padding:20px\">Loading Rides by van…</body>');w.document.close()}"
+ +"fetch("+JSON.stringify(SRC)+"+'?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()})"
+ +".then(c=>{if(w&&!w.closed)w.eval(c);else(0,eval)(c)})"
+ +".catch(e=>{if(w&&!w.closed)w.close();alert('Could not load Rides by van from GitHub: '+e.message)})})()";
+document.getElementById('bm').href='javascript:'+encodeURIComponent(BM);
+</script>
+</body>
+</html>
