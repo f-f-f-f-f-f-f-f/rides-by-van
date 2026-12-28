@@ -22,7 +22,8 @@ function speed(t){const h=romeH(t),dw=new Date(t).getUTCDay(),wk=dw>0&&dw<6;if(h
 function mins(a,b,t){const k=km(a,b);return k==null?25:k/speed(t)*60+4}
 const toLoc=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(d).replace(' ','T');
 const fromLoc=s=>{const g=new Date(s+':00Z');const off=new Date(g.toLocaleString('en-US',{timeZone:TZ}))-new Date(g.toLocaleString('en-US',{timeZone:'UTC'}));return new Date(+g-off)};
-const S={seats:{},day:days[1],A:dayStart(days[1]),B:new Date(+dayStart(days[1])+864e5),rides:[],blocks:[],detail:{},upd:null,err:null,sel:null,full:false,canc:false,empty:false,list:false,q:'',next:REFRESH,loading:false};
+const S={seats:{},day:days[1],A:dayStart(days[1]),B:new Date(+dayStart(days[1])+864e5),rides:[],blocks:[],detail:{},upd:null,err:null,sel:null,full:false,canc:false,empty:false,list:false,q:'',next:REFRESH,due:0,fails:0,wait:0,loading:false};
+const idle=()=>+S.B+36e5<Date.now()&&!!S.upd&&!S.err;
 const CSS=`:root{--bg:#f5f6f8;--ink:#1d2433;--mute:#6b7385;--line:#e3e6ec;--blk:#e1e9f7;--acc:#2f6fdf;--bk:#d3d7de;--done:#3f9b6b;--live:#9fd3f5;--canc:#eef0f3;--bad:#d93b30}
 *{box-sizing:border-box}body{margin:0;font:12px/1.35 system-ui,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
 #top{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);padding:7px 12px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
@@ -58,7 +59,7 @@ const VER_URL='https://raw.githubusercontent.com/f-f-f-f-f-f-f-f/rides-by-van/ma
 async function checkVer(){if(Date.now()-lastVC<6e5)return;lastVC=Date.now();try{const t=await (await fetch(VER_URL+'?t='+Date.now(),{cache:'no-store'})).text();if(t.length>1000&&!t.includes(app.toString())&&$('upd'))$('upd').style.display=''}catch(e){}}
 const LCOLS=[['u','Name'],['v','Van'],['p','Pickup'],['d','Drop-off'],['pa','From'],['da','To'],['px','Pax'],['st','State'],['sid','Ride']];
 const lsort=(x,y)=>{const k=S.sk||'p',a=x[k],b=y[k];const c=(a instanceof Date||typeof a==='number')?(+a)-(+b):String(a||'').localeCompare(String(b||''),'it',{sensitivity:'base',numeric:true});return (c||(x.p-y.p))*(S.sd||1)};
-async function J(u){const r=await fetch(API+u,H);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+async function J(u){const r=await fetch(API+u,H);if(!r.ok){S.wait=+r.headers.get('Retry-After')||0;throw new Error('HTTP '+r.status)}return r.json()}
 function mapRide(r){const pk=r.pickup||{},dr=r.dropoff||{};const pt=pk.time||pk.negotiation_time||pk.time_min||r.origin?.time;if(!pt||r.state==='invalid')return null;
  if(r.state==='cancelled'&&/did_not|invalid/.test(r.cancellation_reason||''))return null;const p=new Date(pt);
  const o={id:r.id,sid:r.id.slice(4,12),st:r.state,cr:r.cancellation_reason||'',v:r.vehicle?.license_plate||'',p,d:new Date(dr.time||dr.negotiation_time||dr.time_max||+p+9e5),dmax:(dr.negotiation_time_max||dr.time_max)?new Date(dr.negotiation_time_max||dr.time_max):null,dmin:dr.negotiation_time?new Date(dr.negotiation_time):null,dn:[r.driver?.first_name,r.driver?.last_name].filter(Boolean).join(' '),
@@ -73,9 +74,9 @@ async function load(){if(S.loading||window.__rbvGen!==GEN)return;S.loading=true;
   for(let i=0;i<need.length;i+=6)await Promise.all(need.slice(i,i+6).map(async b=>{const x=await J('/task_lists/'+b.id);const d=x.data||x;const L=p=>p?{name:p.location_name||p.formatted_address||p.street_name||'',lat:p.lat,lng:p.lng}:null;
    S.detail[b.id]={u:b.u,ss:d.service_starts_at?new Date(d.service_starts_at):b.s,se:d.service_ends_at?new Date(d.service_ends_at):b.e,sl:L(d.start_location),el:L(d.end_location),pz:(d.pauses||[]).map(p=>({s:new Date(p.planned_starts_at),e:new Date(p.planned_ends_at),...(L(p.place)||{name:''})}))}}));
   if(key!==+S.A+'-'+(+S.B)){S.loading=false;return load()}
-  S.blocks=bl.map(b=>({...b,...S.detail[b.id]}));S.rides=raw.map(mapRide).filter(Boolean);S.upd=new Date();S.err=null;checkVer()}
- catch(e){S.err=e.message}
- S.loading=false;S.next=REFRESH;render()}
+  S.blocks=bl.map(b=>({...b,...S.detail[b.id]}));S.rides=raw.map(mapRide).filter(Boolean);S.upd=new Date();S.err=null;S.fails=0;checkVer()}
+ catch(e){S.err=e.message;S.fails++}
+ S.loading=false;S.next=S.err?Math.max(Math.min(900,REFRESH*2**(S.fails-1)),Math.min(3600,S.wait)):REFRESH;S.wait=0;S.due=Date.now()+S.next*1e3;render()}
 const isDe=(b,t)=>b.deact||b.deacts.some(z=>z.s<=t&&t<z.e);
 function needsMove(r){if(!OPEN(r.st)||+r.p<Date.now()-3e5)return null;if(!r.v)return 'no van';if(PLACEHOLDER.has(r.v))return 'placeholder van';
  if(!S.blocks.some(b=>b.v===r.v&&b.s<=r.p&&r.p<=b.e&&!isDe(b,r.p)))return S.blocks.some(b=>b.v===r.v&&b.s<=r.p&&r.p<=b.e)?'block deactivated':'no ioki block';return r.late>0?'late +'+r.late+'′ on arrival':null}
@@ -126,7 +127,7 @@ function transfers(v,list,bs){const ev=[];for(const r of list){ev.push({t:+r.p,l
  return out}
 const kindOf=c=>c.ext.length?'shift':c.notes.length?'dev':c.pooled?'pool':Math.min(c.slackIn,c.slackOut)<5?'tight':'ok';const KL={ok:'fits as is',dev:'needs deviation change',shift:'needs shift change',pool:'possible if pooled – check route',tight:'tight – ioki may refuse'};
 function setStatus(){const e=$('st');if(!e)return;e.className=S.err?'err':'';
- e.textContent=S.loading?'updating…':S.err?('⚠ '+(/40[13]/.test(S.err)?'ioki session expired – log in to ioki in another tab, then press Refresh':'update failed ('+S.err+')')+(S.upd?' · last good data '+fT(S.upd):'')):S.upd?('updated '+fT(S.upd)+' · next in '+Math.floor(S.next/60)+':'+String(S.next%60).padStart(2,'0')):''}
+ e.textContent=S.loading?'updating…':S.err?('⚠ '+(/40[13]/.test(S.err)?'ioki session expired – log in to ioki in another tab, then press Refresh':'update failed ('+S.err+')')+(S.upd?' · last good data '+fT(S.upd):'')+' · retry in '+Math.floor(S.next/60)+':'+String(S.next%60).padStart(2,'0')):S.upd?('updated '+fT(S.upd)+(idle()?' · past day, auto-refresh off':' · next in '+Math.floor(S.next/60)+':'+String(S.next%60).padStart(2,'0'))):''}
 function render(){if(window.__rbvGen!==GEN||S.dragging)return;
  const A=S.A,B=S.B;const vk=r=>r.v||NV,ph=v=>PLACEHOLDER.has(v)||v===NV;
  const rs=S.rides.filter(r=>r.p>=A&&r.p<B&&(S.canc||live(r)));const bs=S.blocks.filter(b=>b.e>A&&b.s<B);
@@ -171,7 +172,7 @@ function drawer(){const el=$('dr');const r=S.rides.find(x=>x.id===S.sel);if(!r){
  <div class="note">Suggestions only – you apply them in ioki: Rides → filter by Ride ID → … → Rematch ride. Tick only the suggested block, <b>Retain timings</b> ON, auto-cancel / auto-end OFF.<br>Retain timings keeps the pickup time: the new van must be there on time, and seats must fit (GW587TR has 7). Travel times are calibrated on ioki's own planned trips (straight line ×1.35 at 16–32 km/h + 4′); ioki's road routing is stricter, so with under ~5′ spare it often refuses (“not_enough_time”) – try ★ options first. Late rides only get options whose direct drop-off lands inside the original window; pooling is not suggested for them.</div>`;
  $('dx').onclick=()=>{S.sel=null;S.sim=null;render()}}
 days.forEach((k,i)=>$('day').add(new Option(fD(new Date(k+'T12:00:00Z'))+(i===1?' (today)':'')+' + night',k)));$('day').add(new Option('custom range','c'));$('day').value=S.day;$('fA').value=toLoc(S.A);$('fB').value=toLoc(S.B);
-const setRange=(A,B)=>{S.A=A;S.B=B;$('fA').value=toLoc(A);$('fB').value=toLoc(B);S.rides=[];S.blocks=[];S.upd=null;S.sel=null;render();load()};
+const setRange=(A,B)=>{S.err=null;S.fails=0;S.A=A;S.B=B;$('fA').value=toLoc(A);$('fB').value=toLoc(B);S.rides=[];S.blocks=[];S.upd=null;S.sel=null;render();load()};
 $('day').onchange=e=>{if(e.target.value==='c')return;S.day=e.target.value;const A=dayStart(S.day);setRange(A,new Date(+A+864e5))};
 const go=()=>{const A=fromLoc($('fA').value),B=fromLoc($('fB').value);if(isNaN(A)||isNaN(B)||!(B>A)){alert('Pick a start and an end, with the end after the start.');return}if(B-A>4*864e5){alert('Max 4 days at a time.');return}$('day').value='c';setRange(A,B)};
 $('go').onclick=go;
@@ -184,5 +185,5 @@ document.addEventListener('mousemove',e=>{const d=S.pd;if(!d)return;if(!d.on){if
  d.g.style.left=(e.clientX+12)+'px';d.g.style.top=(e.clientY+10)+'px';const el=document.elementFromPoint(e.clientX,e.clientY);const tl=el&&el.closest('.tl[data-v]');document.querySelectorAll('.tl.dropov').forEach(x=>{if(x!==tl)x.classList.remove('dropov')});if(tl)tl.classList.add('dropov')},{signal:AC.signal});
 document.addEventListener('mouseup',e=>{const d=S.pd;S.pd=null;if(!d||!d.on)return;if(d.g)d.g.remove();S.dragging=null;S.noClick=true;setTimeout(()=>{S.noClick=false},50);document.querySelectorAll('.tl.dropov').forEach(x=>x.classList.remove('dropov'));const el=document.elementFromPoint(e.clientX,e.clientY);const tl=el&&el.closest('.tl[data-v]');if(tl)simulate(d.id,tl.dataset.v);else render()},{signal:AC.signal});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.sel){S.sel=null;S.sim=null;render()}},{signal:AC.signal});
-if(window.__rbvT)clearInterval(window.__rbvT);window.__rbvT=setInterval(()=>{if(S.loading)return;S.next--;if(S.next<=0)load();else{setStatus();if(S.next%30===0)render()}},1000);
+if(window.__rbvT)clearInterval(window.__rbvT);let tk=0;const tick=()=>{if(window.__rbvGen!==GEN||S.loading)return;S.next=Math.max(0,Math.ceil((S.due-Date.now())/1e3));if(S.next<=0&&!document.hidden&&!idle())load();else{setStatus();if(++tk%30===0)render()}};window.__rbvT=setInterval(tick,1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()},{signal:AC.signal});
 render();load();window.__rbv=S})();
