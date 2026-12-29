@@ -149,6 +149,9 @@
     return { date: data.date, rows, notes };
   }
   const defaults = date => ({ startBuf: date <= '2027-01-07' ? 0 : 10, endBuf: 30, config: CONFIGS[0][0], state: 'bookable' });
+  const STATES = [['bookable', 'Bookable'], ['manual_planning', 'Manual'], ['draft', 'Draft']];
+  const TOP = { startBuf: 'sb', endBuf: 'eb', config: 'cfg', state: 'state' }; // top bar setting -> the same setting on each block
+  const fill = (rows, o) => rows.forEach(r => { for (const k in TOP) r[TOP[k]] = o[k]; });
 
   function check(rows, o) {
     rows.forEach(r => {
@@ -171,15 +174,15 @@
     const cols = [['V_LICENSE_PLATE', r => r.van], ['T_START', r => iso(r.start)], ['T_END', r => iso(r.end)]];
     if (use.some(r => r.sb)) cols.push(['T_SERVICE_START', r => iso(r.start + r.sb)]);
     if (use.some(r => r.eb)) cols.push(['T_SERVICE_END', r => iso(r.end - r.eb)]);
-    cols.push(['T_BOOKING_MODE', () => 'always'], ['T_CONFIG', () => o.config], ['T_START_PLACE', r => pl(r.from)], ['T_END_PLACE', r => pl(r.to)]);
+    cols.push(['T_BOOKING_MODE', () => 'always'], ['T_CONFIG', r => r.cfg], ['T_START_PLACE', r => pl(r.from)], ['T_END_PLACE', r => pl(r.to)]);
     if (use.some(r => st(r.from))) cols.push(['T_START_STATION_EXT_ID', r => st(r.from)]);
     if (use.some(r => st(r.to))) cols.push(['T_END_STATION_EXT_ID', r => st(r.to)]);
-    cols.push(['T_STATE', () => o.state], ['T_REPOSITIONING_STRATEGY', () => 'no_repositioning']);
+    cols.push(['T_STATE', r => r.state], ['T_REPOSITIONING_STRATEGY', () => 'no_repositioning']);
     for (let i = 0; i < n; i++) cols.push([`P${i + 1}_START`, r => r.pauses[i] ? iso(r.pauses[i].start) : ''], [`P${i + 1}_END`, r => r.pauses[i] ? iso(r.pauses[i].end) : ''],
       [`P${i + 1}_PLACE`, r => r.pauses[i] ? pl(r.pauses[i].at) || 'none' : ''], [`P${i + 1}_PRESERVE_DURATION`, r => r.pauses[i] ? 'true' : '']);
     return [cols.map(c => c[0]), ...use.map(r => cols.map(c => c[1](r)))].map(l => l.join(';')).join('\n') + '\n';
   }
-  if (testOnly) return { build, check, csv, defaults, iso, hm, place };
+  if (testOnly) return { build, check, csv, defaults, fill, iso, hm, place };
 
   // ---------- read the day the OPS page has loaded ----------
   function readDay() {
@@ -209,22 +212,24 @@ h1{font-size:17px;margin:0}.grow{flex:1}.main{overflow:auto;padding:0 18px 12px}
 input,select{font-size:13px;padding:4px 6px;border:1px solid #c3ccdb;border-radius:6px;background:#fff;color:#14213d}input[type=number]{width:62px}td input[type=number]{width:52px}input[type=time]{width:88px}input.pl{width:160px;text-overflow:ellipsis}
 input.bad{border-color:#c62828;background:#fdecec}button{font-size:13px;padding:7px 13px;border-radius:7px;border:1px solid #c3ccdb;background:#fff;color:#14213d;cursor:pointer}button.go{background:#1746a2;border-color:#1746a2;color:#fff;font-weight:600}button:disabled{opacity:.45;cursor:default}
 table{border-collapse:collapse;width:100%}th{position:sticky;top:0;background:#fff;text-align:left;color:#46536b;font-weight:600;padding:9px 8px 7px;border-bottom:1px solid #dde3ee;z-index:1}td{padding:7px 8px;border-bottom:1px solid #edf0f6;vertical-align:top}tr.off td{opacity:.45}
-.p{display:flex;gap:5px;align-items:center;margin-bottom:4px}.e{color:#b3261e;margin-top:3px}.w{color:#8a5300;margin-top:3px}.notes{margin:12px 0 0;padding-left:18px;color:#46536b}.notes li{margin:3px 0}.sum{color:#46536b}`;
+.p2{margin-bottom:4px}.sc{display:block;width:165px;margin-bottom:4px;text-overflow:ellipsis}.p{display:flex;gap:5px;align-items:center;margin-bottom:4px}.e{color:#b3261e;margin-top:3px}.w{color:#8a5300;margin-top:3px}.notes{margin:12px 0 0;padding-left:18px;color:#46536b}.notes li{margin:3px 0}.sum{color:#46536b}`;
   const all = k => R.rows.every(r => r[k] === R.rows[0][k]) ? (R.rows[0] || {})[k] : '';
   const time = (r, k, v) => `<input type="time" step="300" data-k="${k}" value="${hm(v)}">`;
   const pin = (k, slug, addr) => `<input class="pl ${slug || (k === 'pp' && !addr) ? '' : 'bad'}" list="ops-csv-pl" data-k="${k}" value="${esc(nameOf(slug))}" placeholder="${k === 'pp' && !addr ? 'no place in OPS' : 'choose an ioki place'}" title="${esc(nameOf(slug))}&#10;OPS: ${esc(addr || 'no address')}">${slug || (k === 'pp' && !addr) ? '' : `<div class="e">OPS: ${esc(addr || 'no place')}</div>`}`;
+  const SHORT = CONFIGS.map(([s, n]) => [s, n.replace(/^Standard Area new( - |_)?/, '').replace(' - Eventi ', ': ') || 'Standard Area new']); // the rows are narrow, so only the part that differs
+  const opts = (list, v) => (v ? '' : '<option value="" selected disabled>mixed</option>') + list.map(c => `<option value="${c[0]}" ${c[0] === v ? 'selected' : ''}>${c[1]}</option>`).join('');
   function draw() {
     const sc = root.querySelector('.main'), top = sc ? sc.scrollTop : 0;
     check(R.rows, O);
     const use = R.rows.filter(r => r.on), errs = use.filter(r => r.err.length).length, miss = use.filter(r => r.miss.length).length;
     root.innerHTML = `<style>${CSS}</style><datalist id="ops-csv-pl">${PLACES.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><div class="bg"><div class="box" role="dialog" aria-label="Export to ioki">
-<header><h1>Export to ioki: ${new Date(R.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h1><span class="sum">v3</span><span class="grow"></span>
+<header><h1>Export to ioki: ${new Date(R.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h1><span class="sum">v4</span><span class="grow"></span>
 <label>Start buffer <input type="number" min="0" step="5" data-o="startBuf" placeholder="mixed" title="Changes every block" value="${R.rows.length ? all('sb') : O.startBuf}"> min</label><label>End buffer <input type="number" min="0" step="5" data-o="endBuf" placeholder="mixed" title="Changes every block" value="${R.rows.length ? all('eb') : O.endBuf}"> min</label>
-<label>Configuration <select data-o="config">${CONFIGS.map(c => `<option value="${c[0]}" ${c[0] === O.config ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></label>
-<label>Status <select data-o="state">${['bookable', 'draft', 'manual_planning'].map(c => `<option ${c === O.state ? 'selected' : ''}>${c}</option>`).join('')}</select></label></header>
-<div class="main"><table><thead><tr><th><input type="checkbox" data-all aria-label="Select all" ${use.length === R.rows.length ? 'checked' : ''}></th><th>Driver</th><th>Van</th><th>Start</th><th>End</th><th>Start buffer</th><th>End buffer</th><th>Start place</th><th>End place</th><th>Breaks</th></tr></thead><tbody>
+<label>Configuration <select data-o="config" title="Changes every block">${opts(CONFIGS, R.rows.length ? all('cfg') : O.config)}</select></label>
+<label>Status <select data-o="state" title="Changes every block">${opts(STATES, R.rows.length ? all('state') : O.state)}</select></label></header>
+<div class="main"><table><thead><tr><th><input type="checkbox" data-all aria-label="Select all" ${use.length === R.rows.length ? 'checked' : ''}></th><th>Driver</th><th>Van</th><th>Start</th><th>End</th><th>Start buffer</th><th>End buffer</th><th>Status and configuration</th><th>Start and end place</th><th>Breaks</th></tr></thead><tbody>
 ${R.rows.map((r, i) => `<tr data-i="${i}" class="${r.on ? '' : 'off'}"><td><input type="checkbox" data-k="on" aria-label="Export this block" ${r.on ? 'checked' : ''}></td><td>${esc(r.driver)}${(r.on ? r.err : []).map(e => `<div class="e">${esc(e)}</div>`).join('')}${[...r.warn, ...r.tip].map(e => `<div class="w">${esc(e)}</div>`).join('')}</td>
-<td><select data-k="van"><option></option>${VANS.map(v => `<option ${v === r.van ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td>${time(r, 'start', r.start)}</td><td>${time(r, 'end', r.end)}</td><td><input type="number" min="0" step="5" data-k="sb" aria-label="Start buffer, minutes" value="${r.sb}"></td><td><input type="number" min="0" step="5" data-k="eb" aria-label="End buffer, minutes" value="${r.eb}"></td><td>${pin('from', r.from, r.fromAddr)}</td><td>${pin('to', r.to, r.toAddr)}</td>
+<td><select data-k="van"><option></option>${VANS.map(v => `<option ${v === r.van ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td>${time(r, 'start', r.start)}</td><td>${time(r, 'end', r.end)}</td><td><input type="number" min="0" step="5" data-k="sb" aria-label="Start buffer, minutes" value="${r.sb}"></td><td><input type="number" min="0" step="5" data-k="eb" aria-label="End buffer, minutes" value="${r.eb}"></td><td><select class="sc" data-k="state" aria-label="Status">${opts(STATES, r.state)}</select><select class="sc" data-k="cfg" aria-label="Matching configuration" title="${esc((CONFIGS.find(c => c[0] === r.cfg) || [])[1])}">${opts(SHORT, r.cfg)}</select></td><td><div class="p2">${pin('from', r.from, r.fromAddr)}</div><div class="p2">${pin('to', r.to, r.toAddr)}</div></td>
 <td>${r.pauses.map((p, j) => `<div class="p" data-p="${j}">${time(r, 'ps', p.start)}–${time(r, 'pe', p.end)}<div>${pin('pp', p.at, p.addr)}</div><button data-del title="Remove this break" aria-label="Remove this break">×</button></div>`).join('')}</td></tr>`).join('')}</tbody></table>
 ${R.rows.length ? '' : '<p>OPS has no pooling on this day.</p>'}${R.notes.length ? `<ul class="notes">${R.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>
 <footer><span class="sum">${use.length} of ${R.rows.length} blocks selected.${errs ? ` <span class="e">${errs} to fix or untick first.</span>` : ''}${miss ? ` <span class="e">${miss} with a missing place: ioki will use Deposito_Corelli (or no place, for a break).</span>` : ''}</span><span class="grow"></span><button data-a="reload">Read OPS again</button><button data-a="close">Close</button><button class="go" data-a="save" ${use.length && !errs ? '' : 'disabled'}>Download CSV</button></footer></div></div>`;
@@ -233,16 +238,16 @@ ${R.rows.length ? '' : '<p>OPS has no pooling on this day.</p>'}${R.notes.length
   function load() {
     const d = readDay();
     if (!d) { alert('The day is still loading, or OPS has changed how it stores it. Wait a few seconds and try again.'); if (!R) host.remove(); return; }
-    R = build(d); O = O && O.date === d.date ? O : { ...defaults(d.date), date: d.date }; R.rows.forEach(r => { r.sb = O.startBuf; r.eb = O.endBuf; }); draw();
+    R = build(d); O = O && O.date === d.date ? O : { ...defaults(d.date), date: d.date }; fill(R.rows, O); draw();
   }
   const near = (v, ref) => { const [h, m] = v.split(':').map(Number), a = dayAbs(R.date) + h * 60 + m; return h * 60 + m < 360 && ref >= dayAbs(R.date) + 720 ? a + 1440 : a; };
   root.addEventListener('change', ev => {
     const t = ev.target;
     if ('all' in t.dataset) R.rows.forEach(r => r.on = t.checked);
-    else if (t.dataset.o) { const o = t.dataset.o; O[o] = t.type === 'number' ? Math.max(0, +t.value || 0) : t.value; if (o === 'startBuf') R.rows.forEach(r => r.sb = O[o]); if (o === 'endBuf') R.rows.forEach(r => r.eb = O[o]); }
+    else if (t.dataset.o) { const o = t.dataset.o; O[o] = t.type === 'number' ? Math.max(0, +t.value || 0) : t.value; R.rows.forEach(r => r[TOP[o]] = O[o]); }
     else {
       const r = R.rows[+t.closest('tr').dataset.i], k = t.dataset.k, pe = t.closest('[data-p]'), p = pe && r.pauses[+pe.dataset.p];
-      if (k === 'on') r.on = t.checked; else if (k === 'van') r.van = t.value; else if (k === 'sb' || k === 'eb') r[k] = Math.max(0, +t.value || 0);
+      if (k === 'on') r.on = t.checked; else if (k === 'van' || k === 'cfg' || k === 'state') r[k] = t.value; else if (k === 'sb' || k === 'eb') r[k] = Math.max(0, +t.value || 0);
       else if (k === 'start' || k === 'end') { if (t.value) r[k] = near(t.value, k === 'start' ? r.start : Math.max(r.start, r.end)); }
       else if (k === 'ps' || k === 'pe') { if (t.value) p[k === 'ps' ? 'start' : 'end'] = near(t.value, r.start); }
       else {
