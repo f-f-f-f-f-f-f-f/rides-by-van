@@ -15,7 +15,7 @@ const romeH=d=>+new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',hour
 const romeYMD=d=>new Intl.DateTimeFormat('en-CA',{timeZone:TZ}).format(d);
 const short=s=>{s=String(s||'').split(',')[0];return s.length>26?s.slice(0,25)+'…':s};
 function dayStart(k){const s=new Date(k+'T05:00:00Z');return new Date(+s-(romeH(s)-5)*36e5)}
-const days=[];{const n=new Date();const b=new Date(+n-(romeH(n)<5?864e5:0));for(let i=-1;i<=3;i++)days.push(romeYMD(new Date(+b+i*864e5)))}
+const days=[];const mkDays=()=>{days.length=0;const n=new Date();const b=new Date(+n-(romeH(n)<5?864e5:0));for(let i=-1;i<=3;i++)days.push(romeYMD(new Date(+b+i*864e5)))};mkDays();
 const rad=x=>x*Math.PI/180;
 function km(a,b){if(!a||!b||a.lat==null||b.lat==null)return null;const dLa=rad(b.lat-a.lat),dLo=rad(b.lng-a.lng);const h=Math.sin(dLa/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLo/2)**2;return 2*6371*Math.asin(Math.sqrt(h))*1.35}
 function speed(t){const h=romeH(t),dw=new Date(t).getUTCDay(),wk=dw>0&&dw<6;if(h>=21||h<6)return 32;if(!wk)return 22;if(h>=17&&h<20)return 16;if(h>=7&&h<10)return 18;return 19}
@@ -50,7 +50,7 @@ const CSS=`:root{--bg:#f5f6f8;--ink:#1d2433;--mute:#6b7385;--line:#e3e6ec;--blk:
 #dr.on{display:block}#dr h3{margin:0 0 6px;font-size:14px}.x{float:right}.cd{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:6px 0}.m{color:var(--mute)}
 .note{color:var(--mute);font-size:11px;margin-top:10px}table{width:100%;border-collapse:collapse}td,th{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:11.5px}th{background:#fafbfd}tr.mvr td{background:#fff1f0}td.lc{background:var(--bk)}td.lc.dropped_off{background:var(--done);color:#fff}td.lc.picked_up{background:var(--live);color:#0b3a5c}td.lc.cancelled{background:var(--canc);color:#888;text-decoration:line-through}td.lc.late{background:var(--bad);color:#fff}td.lc.late1{background:#f39c12;color:#fff}td.lc.mv{background:#8e44ad;color:#fff}`;
 document.head.innerHTML='<meta charset="utf-8"><title>Rides by van · live</title><style>'+CSS+'</style>';
-document.body.innerHTML=`<div id="top"><h1>Rides by van · live</h1><select id="day"></select><span><input type="datetime-local" id="fA"> → <input type="datetime-local" id="fB"> <button id="go">Show</button></span>
+document.body.innerHTML=`<div id="top"><h1>Rides by van · live</h1><button id="tdy" title="show the current day (05:00 to 05:00)">Today</button><select id="day"></select><span><input type="datetime-local" id="fA"> → <input type="datetime-local" id="fB"> <button id="go">Show</button></span>
 <label><input type="checkbox" id="full"> full range</label><label><input type="checkbox" id="empty"> all vans</label><label><input type="checkbox" id="canc"> cancelled</label><label><input type="checkbox" id="list"> list</label>
 <input id="q" type="search" placeholder="search address / name / van / ride id" size="30"><span id="st"></span><button id="rf">Refresh now</button><button id="upd" style="display:none;background:#2f6fdf;color:#fff;border-color:#2f6fdf">⟳ New version – click to update</button></div>
 <div id="stats"></div><div class="card" id="sug"></div><div class="card"><div id="g"></div></div><div class="card" id="lst" style="display:none"></div><div id="dr"></div>`;
@@ -176,11 +176,11 @@ function drawer(){const el=$('dr');const r=S.rides.find(x=>x.id===S.sel);if(!r){
   ${[...c.ext,...c.notes].map(n=>`<div style="color:#8a5a00">• ${esc(n)}</div>`).join('')}</div>`}).join('')||'<div class="m">'+esc(cs.why||'No van fits with the booked times kept.')+'</div>'}
  <div class="note">Suggestions only – you apply them in ioki: Rides → filter by Ride ID → … → Rematch ride. Tick only the suggested block, <b>Retain timings</b> ON, auto-cancel / auto-end OFF.<br>Retain timings keeps the pickup time: the new van must be there on time, and seats must fit (GW587TR has 7). Travel times are calibrated on ioki's own planned trips (straight line ×1.35 at 16–32 km/h + 4′); ioki's road routing is stricter, so with under ~5′ spare it often refuses (“not_enough_time”) – try ★ options first. Late rides only get options whose direct drop-off lands inside the original window; pooling is not suggested for them.</div>`;
  $('dx').onclick=()=>{S.sel=null;S.sim=null;render()}}
-days.forEach((k,i)=>$('day').add(new Option(fD(new Date(k+'T12:00:00Z'))+(i===1?' (today)':'')+' + night',k)));$('day').add(new Option('custom range','c'));$('day').value=S.day;$('fA').value=toLoc(S.A);$('fB').value=toLoc(S.B);
+const fillDays=()=>{$('day').innerHTML='';days.forEach((k,i)=>$('day').add(new Option(fD(new Date(k+'T12:00:00Z'))+(i===1?' (today)':'')+' + night',k)));$('day').add(new Option('custom range','c'))};fillDays();$('day').value=S.day;$('fA').value=toLoc(S.A);$('fB').value=toLoc(S.B);
 const setRange=(A,B)=>{S.err=null;S.fails=0;S.A=A;S.B=B;$('fA').value=toLoc(A);$('fB').value=toLoc(B);S.rides=[];S.blocks=[];S.upd=null;S.sel=null;render();load()};
 $('day').onchange=e=>{if(e.target.value==='c')return;S.day=e.target.value;const A=dayStart(S.day);setRange(A,new Date(+A+864e5))};
 const go=()=>{const A=fromLoc($('fA').value),B=fromLoc($('fB').value);if(isNaN(A)||isNaN(B)||!(B>A)){alert('Pick a start and an end, with the end after the start.');return}if(B-A>4*864e5){alert('Max 4 days at a time.');return}$('day').value='c';setRange(A,B)};
-$('go').onclick=go;
+$('go').onclick=go;$('tdy').onclick=()=>{mkDays();fillDays();S.day=days[1];$('day').value=S.day;const A=dayStart(S.day),B=new Date(+A+864e5);if(+S.A===+A&&+S.B===+B){$('fA').value=toLoc(A);$('fB').value=toLoc(B);load()}else setRange(A,B)};
 $('upd').onclick=async()=>{$('upd').textContent='updating…';try{const r=await fetch(VER_URL+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);(0,eval)(await r.text())}catch(e){$('upd').textContent='⟳ New version – click to update';alert('Update failed: '+e.message)}};['fA','fB'].forEach(i=>$(i).onkeydown=e=>{if(e.key==='Enter')go()});
 ['full','empty','canc','list'].forEach(i=>$(i).onchange=e=>{S[i]=e.target.checked;if(i==='canc')S.lf.canc=S.canc;render()});
 $('q').oninput=e=>{S.q=e.target.value;render()};$('rf').onclick=()=>load();
