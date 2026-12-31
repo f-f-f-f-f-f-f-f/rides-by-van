@@ -23,12 +23,14 @@ function mins(a,b,t){const k=km(a,b);return k==null?25:k/speed(t)*60+4}
 const toLoc=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(d).replace(' ','T');
 const fromLoc=s=>{const g=new Date(s+':00Z');const off=new Date(g.toLocaleString('en-US',{timeZone:TZ}))-new Date(g.toLocaleString('en-US',{timeZone:'UTC'}));return new Date(+g-off)};
 const S={seats:{},day:days[1],A:dayStart(days[1]),B:new Date(+dayStart(days[1])+864e5),rides:[],blocks:[],detail:{},upd:null,err:null,sel:null,full:false,canc:false,empty:false,list:false,orig:false,lf:{todo:true,onb:true,done:true,canc:false,late:false,mv:false},q:'',next:REFRESH,due:0,fails:0,wait:0,loading:false};
+Object.assign(S,{log:[],seen:new Map(),bseen:new Map(),keys:{},lateSeen:new Set(),unseen:0,co:false});{const o=window.__rbv;if(o&&o.log)for(const k of ['log','seen','bseen','keys','lateSeen','unseen'])S[k]=o[k]}
 const idle=()=>+S.B+36e5<Date.now()&&!!S.upd&&!S.err;
 const CSS=`:root{--bg:#f5f6f8;--ink:#1d2433;--mute:#6b7385;--line:#e3e6ec;--blk:#e1e9f7;--acc:#2f6fdf;--bk:#d3d7de;--done:#3f9b6b;--live:#9fd3f5;--canc:#eef0f3;--bad:#d93b30}
 *{box-sizing:border-box}body{margin:0;font:12px/1.35 system-ui,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
 #top{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);padding:7px 12px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 #top h1{font-size:15px;margin:0}select,button,input{font:inherit;padding:3px 7px;border:1px solid var(--line);border-radius:6px;background:#fff}button{cursor:pointer}label{white-space:nowrap}
-#st{margin-left:auto;color:var(--mute)}#st.err{color:var(--bad);font-weight:600}
+#chw{margin-left:auto;position:relative}#chb.new{background:var(--acc);border-color:var(--acc);color:#fff}#chp{display:none;position:absolute;right:0;top:calc(100% + 6px);width:460px;max-width:92vw;max-height:65vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.15)}#chp.on{display:block}#chp .hd{position:sticky;top:0;background:#fff;padding:7px 10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}#chp .gt{padding:5px 10px;background:#fafbfd;border-bottom:1px solid var(--line);color:var(--mute);font-weight:600}.ce{display:flex;gap:8px;padding:5px 10px;border-bottom:1px solid var(--line);align-items:flex-start}.ce[data-r]{cursor:pointer}.ce[data-r]:hover{background:#fafbfd}.ce .kd{flex:none;width:66px;text-align:center;border-radius:10px;font-size:10.5px;padding:1px 0;color:#fff;background:#6b7385}.kd.k-new{background:var(--done)!important}.kd.k-canc{background:var(--bad)!important}.kd.k-van{background:#8e44ad!important}.kd.k-time{background:var(--acc)!important}.kd.k-late{background:#c77c02!important}
+#st{color:var(--mute)}#st.err{color:var(--bad);font-weight:600}
 #stats{padding:6px 12px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 14px}#stats b{color:var(--ink)}.lg{display:inline-block;width:12px;height:9px;border-radius:2px;margin:0 3px 0 8px;vertical-align:middle}
 .card{background:#fff;border:1px solid var(--line);border-radius:8px;margin:0 12px 10px;overflow:hidden}
 #sug .hd{padding:7px 10px;border-bottom:1px solid var(--line);font-weight:600;display:flex;justify-content:space-between;gap:10px}
@@ -52,7 +54,7 @@ const CSS=`:root{--bg:#f5f6f8;--ink:#1d2433;--mute:#6b7385;--line:#e3e6ec;--blk:
 document.head.innerHTML='<meta charset="utf-8"><title>Rides by van · live</title><style>'+CSS+'</style>';
 document.body.innerHTML=`<div id="top"><h1>Rides by van · live</h1><button id="tdy" title="show the current day (05:00 to 05:00)">Today</button><select id="day"></select><span><input type="datetime-local" id="fA"> → <input type="datetime-local" id="fB"> <button id="go">Show</button></span>
 <label><input type="checkbox" id="full"> full range</label><label><input type="checkbox" id="empty"> all vans</label><label><input type="checkbox" id="canc"> cancelled</label><label><input type="checkbox" id="list"> list</label>
-<input id="q" type="search" placeholder="search address / name / van / ride id" size="30"><span id="st"></span><button id="rf">Refresh now</button><button id="upd" style="display:none;background:#2f6fdf;color:#fff;border-color:#2f6fdf">⟳ New version – click to update</button></div>
+<input id="q" type="search" placeholder="search address / name / van / ride id" size="30"><span id="chw"><button id="chb" title="what changed in ioki between refreshes: new rides, cancellations, rematches, new times, late rides and block changes"></button><div id="chp"></div></span><span id="st"></span><button id="rf">Refresh now</button><button id="upd" style="display:none;background:#2f6fdf;color:#fff;border-color:#2f6fdf">⟳ New version – click to update</button></div>
 <div id="stats"></div><div class="card" id="sug"></div><div class="card"><div id="g"></div></div><div class="card" id="lst" style="display:none"></div><div id="dr"></div>`;
 const GEN=(window.__rbvGen=(window.__rbvGen||0)+1);if(window.__rbvAC)window.__rbvAC.abort();const AC=window.__rbvAC=new AbortController();
 const VER_URL='https://raw.githubusercontent.com/f-f-f-f-f-f-f-f/rides-by-van/main/rbv.js';let lastVC=0;
@@ -74,9 +76,29 @@ async function load(){if(S.loading||window.__rbvGen!==GEN)return;S.loading=true;
   for(let i=0;i<need.length;i+=6)await Promise.all(need.slice(i,i+6).map(async b=>{const x=await J('/task_lists/'+b.id);const d=x.data||x;const L=p=>p?{name:p.location_name||p.formatted_address||p.street_name||'',lat:p.lat,lng:p.lng}:null;
    S.detail[b.id]={u:b.u,ss:d.service_starts_at?new Date(d.service_starts_at):b.s,se:d.service_ends_at?new Date(d.service_ends_at):b.e,sl:L(d.start_location),el:L(d.end_location),pz:(d.pauses||[]).map(p=>({s:new Date(p.planned_starts_at),e:new Date(p.planned_ends_at),...(L(p.place)||{name:''})}))}}));
   if(key!==+S.A+'-'+(+S.B)){S.loading=false;return load()}
-  S.blocks=bl.map(b=>({...b,...S.detail[b.id]}));S.rides=raw.map(mapRide).filter(Boolean);S.upd=new Date();S.err=null;S.fails=0;checkVer()}
+  S.blocks=bl.map(b=>({...b,...S.detail[b.id]}));S.rides=raw.map(mapRide).filter(Boolean);S.upd=new Date();S.err=null;S.fails=0;diff(key);checkVer()}
  catch(e){S.err=e.message;S.fails++}
- S.loading=false;S.next=S.err?Math.max(Math.min(900,REFRESH*2**(S.fails-1)),Math.min(3600,S.wait)):REFRESH;S.wait=0;S.due=Date.now()+S.next*1e3;render()}
+ S.loading=false;S.next=S.err?Math.max(Math.min(900,REFRESH*2**(S.fails-1)),Math.min(3600,S.wait)):REFRESH;S.wait=0;S.due=Date.now()+S.next*1e3;chg();render()}
+const booked=s=>!['searching','ready'].includes(s);
+function diff(key){const kn=S.keys[key],out=[],add=(k,n,d,id)=>out.push({t:+S.upd,k,n,d,id});const nk=v=>v?v+(NICK[v]?' '+NICK[v]:''):'no van',day=d=>romeYMD(d)===romeYMD(new Date())?'':fD(d)+' ',when=r=>day(r.p)+fT(r.p)+'→'+fT(r.d),trip=r=>short(r.pa)+' → '+short(r.da);
+ for(const r of S.rides){if(!booked(r.st))continue;const o=S.seen.get(r.id);if(!o&&!live(r))continue;S.seen.set(r.id,r);
+  if(!o){if(kn)add('new',r.u,`${when(r)} · ${nk(r.v)} · ${r.px} pax · ${trip(r)}`,r.id);if(r.late>5)S.lateSeen.add(r.id);continue}
+  if(!live(r)){if(live(o))add('canc',r.u,`${when(o)} · was on ${nk(o.v)} · ${o.px} pax · ${trip(o)}${r.cr?' · '+r.cr.replace(/_/g,' '):''}`,r.id);continue}
+  if(OPEN(r.st)){const c=[],a=o.po||o.p,b=r.po||r.p;if(o.v!==r.v)c.push(nk(o.v)+' → '+nk(r.v));if(Math.abs(a-b)>=6e4)c.push('pickup '+day(a)+fT(a)+' → '+day(b)+fT(b));if(o.pa!==r.pa)c.push('pickup point '+short(o.pa)+' → '+short(r.pa));if(o.da!==r.da)c.push('drop-off point '+short(o.da)+' → '+short(r.da));if(o.px!==r.px)c.push(o.px+' → '+r.px+' pax');
+   if(c.length)add(o.v!==r.v?'van':'time',r.u,(o.v!==r.v||Math.abs(a-b)>=6e4?'':when(r)+' · ')+c.join(' · ')+(o.v!==r.v&&Math.abs(a-b)<6e4?' · pickup stays '+day(b)+fT(b):''),r.id)}
+  if(r.late>5&&!S.lateSeen.has(r.id)){S.lateSeen.add(r.id);add('late',r.u,`now +${r.late}′ late at drop-off · ${when(r)} · ${nk(r.v)}`,r.id)}}
+ const bt=b=>day(b.s)+fT(b.s)+'–'+fT(b.e),pz=b=>(b.pz||[]).map(z=>fT(z.s)+'–'+fT(z.e)).join(', ')||'none',cl=b=>b.deact||b.deacts.some(z=>z.s<=b.s&&z.e>=b.e)?'whole block':b.deacts.map(z=>fT(z.s)+'–'+fT(z.e)).join(', ')||'none',ids=new Set(S.blocks.map(b=>b.id));
+ for(const b of S.blocks){const o=S.bseen.get(b.id);S.bseen.set(b.id,b);if(!o){if(kn)add('blk',nk(b.v),'new block '+bt(b)+(b.dn?' · '+b.dn:''));continue}
+  const c=[];if(o.v!==b.v)c.push('van '+nk(o.v)+' → '+nk(b.v));if(bt(o)!==bt(b))c.push('hours '+bt(o)+' → '+bt(b));if(o.dn!==b.dn)c.push('driver '+(o.dn||'none')+' → '+(b.dn||'none'));if(pz(o)!==pz(b))c.push('break '+pz(o)+' → '+pz(b));if(cl(o)!==cl(b))c.push('deactivated: '+cl(o)+' → '+cl(b));if(o.state!==b.state&&[o,b].every(x=>['bookable','manual_planning'].includes(x.state)))c.push(b.state==='bookable'?'opened for bookings':'set to manual');
+  if(c.length)add('blk',nk(b.v),(bt(o)!==bt(b)?'':'block '+bt(b)+' · ')+c.join(' · '))}
+ for(const id of kn||[])if(!ids.has(id)&&S.bseen.has(id)){const o=S.bseen.get(id);add('blk',nk(o.v),'block '+bt(o)+' removed'+(o.dn?' · '+o.dn:''));S.bseen.delete(id)}
+ S.keys[key]=[...ids];const rk=['canc','new','van','time','late','blk'];out.sort((x,y)=>rk.indexOf(x.k)-rk.indexOf(y.k));S.log=[...out,...S.log].slice(0,300);if(!S.co)S.unseen+=out.length}
+const KN={new:'New',canc:'Cancelled',van:'Rematch',time:'Changed',late:'Late',blk:'Block'};
+function chg(){const b=$('chb'),p=$('chp');if(!b||window.__rbvGen!==GEN)return;b.textContent=`Changes (${S.log.length}) ▾`;b.className=S.unseen?'new':'';p.className=S.co?'on':'';if(!S.co)return;
+ let h=`<div class="hd"><b>Changes since the last refresh</b>${S.log.length?'<button id="chc">Clear all</button>':''}</div>`,g=null;
+ if(S.upd&&!(S.log[0]&&S.log[0].t===+S.upd))h+=`<div class="gt" style="font-weight:400">${Object.keys(S.keys).length&&S.log.length?'Last refresh '+fT(S.upd)+': nothing new':'Nothing new. Each refresh is compared with the one before it.'}</div>`;
+ for(const e of S.log){if(e.t!==g){g=e.t;h+=`<div class="gt">${g===+S.upd?'Last refresh':'Earlier'} · ${fT(g)}</div>`}h+=`<div class="ce"${e.id?` data-r="${esc(e.id)}" title="click for the ride’s details"`:''}><span class="kd k-${e.k}">${KN[e.k]}</span><div><b>${esc(e.n||'?')}</b><br>${esc(e.d)}</div></div>`}
+ const y=p.scrollTop;p.innerHTML=h;p.scrollTop=y;if($('chc'))$('chc').onclick=()=>{S.log=[];S.unseen=0;chg()}}
 const isDe=(b,t)=>b.deact||b.deacts.some(z=>z.s<=t&&t<z.e);
 function needsMove(r){if(!OPEN(r.st)||+r.p<Date.now()-3e5)return null;if(!r.v)return 'no van';if(PLACEHOLDER.has(r.v))return 'placeholder van';
  if(!S.blocks.some(b=>b.v===r.v&&b.s<=r.p&&r.p<=b.e&&!isDe(b,r.p)))return S.blocks.some(b=>b.v===r.v&&b.s<=r.p&&r.p<=b.e)?'block deactivated':'no ioki block';return r.late>0?'late +'+r.late+'′ on arrival':null}
@@ -183,6 +205,7 @@ const go=()=>{const A=fromLoc($('fA').value),B=fromLoc($('fB').value);if(isNaN(A
 $('go').onclick=go;$('tdy').onclick=()=>{mkDays();fillDays();S.day=days[1];$('day').value=S.day;const A=dayStart(S.day),B=new Date(+A+864e5);if(+S.A===+A&&+S.B===+B){$('fA').value=toLoc(A);$('fB').value=toLoc(B);load()}else setRange(A,B)};
 $('upd').onclick=async()=>{$('upd').textContent='updating…';try{const r=await fetch(VER_URL+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);(0,eval)(await r.text())}catch(e){$('upd').textContent='⟳ New version – click to update';alert('Update failed: '+e.message)}};['fA','fB'].forEach(i=>$(i).onkeydown=e=>{if(e.key==='Enter')go()});
 ['full','empty','canc','list'].forEach(i=>$(i).onchange=e=>{S[i]=e.target.checked;if(i==='canc')S.lf.canc=S.canc;render()});
+$('chb').onclick=()=>{S.co=!S.co;if(S.co)S.unseen=0;chg()};document.addEventListener('click',e=>{if(!S.co||e.target.id==='chc')return;if(!e.target.closest('#chw')||e.target.closest('.ce[data-r]')){S.co=false;chg()}},{signal:AC.signal});chg();
 $('q').oninput=e=>{S.q=e.target.value;render()};$('rf').onclick=()=>load();
 document.addEventListener('click',e=>{if(S.noClick)return;if(e.target.closest('a,button,input,select'))return;const th=e.target.closest('th[data-sk]');if(th){const k=th.dataset.sk;if((S.sk||'p')===k)S.sd=-(S.sd||1);else{S.sk=k;S.sd=1}render();return}const t=e.target.closest('[data-r]');if(t){S.sel=t.dataset.r;render()}},{signal:AC.signal});
 document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.lf;if(!k)return;if(k==='orig'){S.orig=e.target.checked;if(!S.orig&&S.sk==='po')S.sk='p';if(!S.orig&&S.sk==='dmin')S.sk='d'}else S.lf[k]=e.target.checked;render()},{signal:AC.signal});
