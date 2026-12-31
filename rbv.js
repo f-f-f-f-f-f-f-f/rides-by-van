@@ -138,7 +138,7 @@ function render(){if(window.__rbvGen!==GEN||S.dragging)return;
  const rs=S.rides.filter(r=>r.p>=A&&r.p<B&&(S.canc||live(r)));const bs=S.blocks.filter(b=>b.e>A&&b.s<B);
  const q=S.q.trim().toLowerCase();const match=r=>!q||[r.pa,r.da,r.u,r.sid,r.v,NICK[r.v],r.dn].join(' ').toLowerCase().includes(q);
  const mv=rs.filter(r=>needsMove(r)).sort((x,y)=>(y.late-x.late)||(x.p-y.p));
- let a=+A,z=+B;if(!S.full){const ts=[...rs.flatMap(r=>[+r.p,+r.d]),...bs.filter(b=>!b.deact&&!b.deacts.length).flatMap(b=>[+b.s,+b.e])].filter(t=>t>=+A&&t<=+B);
+ let a=+A,z=+B;if(!S.full&&$('day').value!=='c'){const ts=[...rs.flatMap(r=>[+r.p,+r.d]),...bs.filter(b=>!b.deact&&!b.deacts.length).flatMap(b=>[+b.s,+b.e])].filter(t=>t>=+A&&t<=+B);
   if(ts.length){a=Math.floor(Math.max(+A,Math.min(...ts))/36e5)*36e5;z=Math.ceil(Math.min(+B,Math.max(...ts))/36e5)*36e5;if(z-a<4*36e5)z=Math.min(+B,a+4*36e5)}}
  const span=z-a,pc=t=>Math.max(0,Math.min(100,(+t-a)/span*100));
  const lv=rs.filter(live);
